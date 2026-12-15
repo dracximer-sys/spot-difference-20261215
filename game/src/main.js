@@ -1,9 +1,9 @@
 // TWIN TIDE game flow: menu -> play -> draft -> play ... -> debrief.
 // Shot modes (?shot=menu|play|draft|debrief&seed=1) freeze a representative state.
 import { SCENES, LENSES, DRAFT_CARDS, DIFF_TYPES, DIFFS_PER_SCENE, SHOP_ITEMS, START_COINS, CLEAR_COIN_BONUS } from './data.js';
-import { buildScene, attemptClick, starsFor, adviceFor } from './world.js';
+import { buildScene, attemptClick, starsFor, adviceFor, defaultCallType, nextCallType, resolveCall } from './world.js';
 import { rngFrom } from './random.js';
-import { draw, PANEL_L, PANEL_R, START_BTN, NEXT_BTN, DRAFT_CARDS_RECT, LENS_BTNS, SHOP_RECTS, CONTINUE_BTN } from './render.js';
+import { draw, PANEL_L, PANEL_R, START_BTN, NEXT_BTN, DRAFT_CARDS_RECT, LENS_BTNS, SHOP_RECTS, CONTINUE_BTN, CALL_CHIPS } from './render.js';
 import { sfx } from './audio.js';
 
 const params = new URLSearchParams(location.search);
@@ -31,6 +31,7 @@ function newState() {
     clicks: 0, misclicks: 0, totalFound: 0, sceneMisclicks: 0, shieldLeft: 0,
     debrief: null, lastTick: performance.now(), oraclePaid: false,
     coins: START_COINS, coinsEarned: 0,
+    callType: 'pattern', callChain: 0, bestCallChain: 0, callsRight: 0, // TIDE CALL
     upgrades: { wideHint: 0, extraTime: 0, longBlink: 0 },
     stamps: Array(SCENES.length).fill(0), // collection log: 0 empty, -1 failed, 1-3 stars
     draftPicked: false, pickedId: null,
@@ -51,6 +52,7 @@ function startScene(index) {
   st.hint = null; st.marks = [];
   st.shieldLeft = st.mods.shield;
   st.oracleRing = st.mods.oracle ? st.scene.diffs[0] : null;
+  st.callType = defaultCallType(st.scene.diffs); // richest call armed; [C] re-calls
   st.oraclePaid = false;
   for (const d of st.scene.diffs) st.byType[d.type].seen++;
   st.screen = 'play';
@@ -144,6 +146,15 @@ function useLens(id) {
   sfx.lens();
 }
 
+function cycleCall() {
+  const next = nextCallType(st.scene.diffs, st.found, st.callType);
+  if (!next) return;
+  st.callType = next;
+  const t = DIFF_TYPES.find(x => x.id === next);
+  toast(`🎯 TIDE CALL: next find is ${t.name} — right call +50 & double coins (${t.coins}🪙)`);
+  sfx.click();
+}
+
 function panelClick(panel, mx, my) {
   const x = mx - panel.x, y = my - panel.y;
   st.clicks++;
@@ -154,11 +165,24 @@ function panelClick(panel, mx, my) {
     st.byType[hit.type].found++;
     st.streak++; st.bestStreak = Math.max(st.bestStreak, st.streak);
     let gain = st.mods.findBase + Math.round((st.streak - 1) * 15 * st.mods.streakMul);
-    if (st.oracleRing && hit.id === st.oracleRing.id && !st.oraclePaid) { gain = 0; st.oraclePaid = true; }
+    const oracleZero = st.oracleRing && hit.id === st.oracleRing.id && !st.oraclePaid;
+    if (oracleZero) { gain = 0; st.oraclePaid = true; }
+    // TIDE CALL resolves against the armed call; a right call auto-arms
+    // the next unfound type so the chain can keep building ([C] re-calls).
+    const call = resolveCall(st.callType, hit.type, st.callChain);
+    st.callChain = call.chain;
+    if (call.right) {
+      st.callsRight++;
+      st.bestCallChain = Math.max(st.bestCallChain, st.callChain);
+      if (!oracleZero) gain += call.scoreBonus;
+      st.callType = nextCallType(st.scene.diffs, st.found, hit.type);
+    }
     st.score += gain;
-    const coinGain = (DIFF_TYPES.find(t => t.id === hit.type) || {}).coins || 0;
+    const coinGain = ((DIFF_TYPES.find(t => t.id === hit.type) || {}).coins || 0) + call.coinBonus;
     st.coins += coinGain; st.coinsEarned += coinGain;
-    toast(`Found: ${hit.label}  +${gain}  +${coinGain}🪙  (${st.found.size}/${DIFFS_PER_SCENE})`);
+    toast(call.right
+      ? `🎯 TIDE CALL right! ${hit.label}  +${gain}  +${coinGain}🪙 (doubled)  CHAIN x${st.callChain}  (${st.found.size}/${DIFFS_PER_SCENE})`
+      : `Found: ${hit.label}  +${gain}  +${coinGain}🪙  (${st.found.size}/${DIFFS_PER_SCENE})`);
     sfx.find(st.streak);
     if (st.found.size >= DIFFS_PER_SCENE) endScene(true);
   } else {
@@ -193,7 +217,14 @@ canvas.addEventListener('click', (e) => {
   if (st.screen === 'menu') { if (inRect(x, y, START_BTN)) startScene(0); }
   else if (st.screen === 'play') {
     const lens = LENS_BTNS.find(b => inRect(x, y, b));
-    if (lens) useLens(lens.id);
+    const chip = CALL_CHIPS.find(c => inRect(x, y, c));
+    if (chip) {
+      const done = st.scene.diffs.some(d => d.type === chip.id && st.found.has(d.id));
+      if (done) { toast('That type is already found this scene — call another'); sfx.miss(); }
+      else { st.callType = chip.id; const t = DIFF_TYPES.find(v => v.id === chip.id);
+        toast(`🎯 TIDE CALL: next find is ${t.name} — right call +50 & double coins (${t.coins}🪙)`); sfx.click(); }
+    }
+    else if (lens) useLens(lens.id);
     else if (inRect(x, y, PANEL_L)) panelClick(PANEL_L, x, y);
     else if (inRect(x, y, PANEL_R)) panelClick(PANEL_R, x, y);
   } else if (st.screen === 'draft') {
@@ -216,6 +247,7 @@ window.addEventListener('keydown', (e) => {
   else if (st.screen === 'play') {
     const lens = LENSES.find(l => l.key.toLowerCase() === k);
     if (lens) useLens(lens.id);
+    else if (k === 'c') cycleCall();
   } else if (st.screen === 'draft' && (k === '1' || k === '2') && !st.draftPicked) applyCard(st.draftPair[Number(k) - 1]);
   else if (st.screen === 'draft' && k === 'enter') continueFromDraft();
   else if (st.screen === 'debrief' && k === 'enter') {
@@ -238,10 +270,12 @@ function setupShot() {
     st.coins = 148; st.build = DRAFT_CARDS.filter(c => ['blink2', 'shield', 'mag2'].includes(c.id));
     st.upgrades.wideHint = 1; st.mods.hintRadiusMul = 1.4;
     st.timeLeft = 64; st.charges.blink = 4;
+    st.callType = defaultCallType(st.scene.diffs, st.found);
+    st.callChain = 2; st.bestCallChain = 2; st.callsRight = 2;
     st.blinkUntil = now + 4200;
     st.forceAfter = true; // screenshot catches the AFTER phase, differences visible
     st.mouse = { x: PANEL_R.x + 300, y: PANEL_R.y + 220 };
-    toast('BLINK COMPARE 140% in Fog — watch the right panel jump', 60000);
+    toast('BLINK COMPARE 140% in Fog — TIDE CALL armed below: call it, then click it', 60000);
   } else if (shot === 'draft') {
     startScene(0);
     st.score = 920; st.coins = 236; st.coinsEarned = 176;
@@ -262,6 +296,7 @@ function setupShot() {
       st.history.push({ scene: i, found: i === 2 ? 6 : 7, cleared: i !== 2, stars: i === 2 ? 1 : 3, timeLeft: 18 + i * 7 });
     }
     st.score = 2140; st.clicks = 31; st.misclicks = 4; st.bestStreak = 9;
+    st.callsRight = 19; st.bestCallChain = 4;
     st.coins = 164; st.coinsEarned = 319;
     st.upgrades = { wideHint: 1, extraTime: 1, longBlink: 0 };
     st.stamps[0] = 3; st.stamps[1] = 3; st.stamps[2] = -1; st.stamps[3] = 3;

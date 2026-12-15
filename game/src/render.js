@@ -1,5 +1,5 @@
 // Canvas rendering: two living panels, dense HUD, menu / draft / debrief screens.
-import { SCENES, DIFF_TYPES, LENSES, RANKS, DRAFT_CARDS, DIFFS_PER_SCENE, SHOP_ITEMS, TIDE_STATES } from './data.js';
+import { SCENES, DIFF_TYPES, LENSES, RANKS, DRAFT_CARDS, DIFFS_PER_SCENE, SHOP_ITEMS, TIDE_STATES, CALL_BONUS_SCORE } from './data.js';
 import { PANEL_W, PANEL_H, rankFor } from './world.js';
 
 export const W = 1280, H = 720;
@@ -12,7 +12,10 @@ export const DRAFT_CARDS_RECT = [
 export const SHOP_RECTS = SHOP_ITEMS.map((it, i) => ({
   id: it.id, x: 24 + (i % 4) * 312, y: 384 + Math.floor(i / 4) * 104, w: 296, h: 96 }));
 export const CONTINUE_BTN = { x: 960, y: 488, w: 296, h: 96 };
-export const LENS_BTNS = LENSES.map((l, i) => ({ id: l.id, x: 24 + i * 312, y: 586, w: 296, h: 64 }));
+export const LENS_BTNS = LENSES.map((l, i) => ({ id: l.id, x: 24 + i * 312, y: 584, w: 296, h: 56 }));
+// TIDE CALL strip: one chip per difference type, called type lit, found types dimmed.
+export const CALL_CHIPS = DIFF_TYPES.map((t, i) => ({ id: t.id, x: 222 + i * 110, y: 644, w: 104, h: 28 }));
+const CALL_SHORT = { color: 'Color', missing: 'Missing', added: 'Added', moved: 'Moved', count: 'Count', sign: 'Sign', pattern: 'Pattern' };
 
 const INK = '#f4f1de', DIM = '#a8b8c8', BG = '#0d1b2a', PANEL = '#16283d',
   ACCENT = '#e4572e', GOLD = '#ffd60a', GREEN = '#06d6a0', RED = '#ef476f';
@@ -41,7 +44,7 @@ function wrap(ctx, s, x, y, maxW, size, color = INK, lh = size * 1.35, weight = 
 }
 export function footer(ctx, st) {
   ctx.fillStyle = '#081220'; ctx.fillRect(0, 684, W, 36);
-  text(ctx, `${SCENES.length} SCENES  ·  ${SCENES.length * DIFFS_PER_SCENE} DIFFERENCES  ·  ${TIDE_STATES.length} TIDE STATES  ·  ${LENSES.length} LENSES  ·  ${DRAFT_CARDS.length} DRAFT SUPPLIES  ·  LENS SHOP  ·  COLLECTION LOG  ·  ${RANKS.length} RANKS  ·  BLINK COMPARE [B]`,
+  text(ctx, `${SCENES.length} SCENES  ·  ${SCENES.length * DIFFS_PER_SCENE} DIFFERENCES  ·  ${TIDE_STATES.length} TIDE STATES  ·  ${LENSES.length} LENSES  ·  ${DRAFT_CARDS.length} DRAFT SUPPLIES  ·  LENS SHOP  ·  COLLECTION LOG  ·  ${RANKS.length} RANKS  ·  BLINK COMPARE [B]  ·  TIDE CALL [C]`,
     W / 2, 702, 14.5, GOLD, 'center', 800);
 }
 
@@ -348,16 +351,34 @@ function drawPlay(ctx, st, t) {
     ctx.strokeStyle = active ? GOLD : 'rgba(244,241,222,.3)'; ctx.lineWidth = 2;
     rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.stroke();
     const eff = tide.fx[lens.id];
-    text(ctx, `[${lens.key}] ${lens.name}`, b.x + 16, b.y + 21, 17, '#fff', 'left', 900);
-    text(ctx, `${eff}%`, b.x + b.w - 16, b.y + 21, 19, eff >= 110 ? GREEN : eff <= 70 ? RED : GOLD, 'right', 900);
+    text(ctx, `[${lens.key}] ${lens.name}`, b.x + 16, b.y + 19, 17, '#fff', 'left', 900);
+    text(ctx, `${eff}%`, b.x + b.w - 16, b.y + 19, 19, eff >= 110 ? GREEN : eff <= 70 ? RED : GOLD, 'right', 900);
     text(ctx, `charges: ${'●'.repeat(Math.min(8, st.charges[lens.id]))}${'○'.repeat(Math.max(0, Math.min(8, 5 - st.charges[lens.id])))} ${st.charges[lens.id]}  ·  ${eff}% in ${tide.name}`,
-      b.x + 16, b.y + 46, 13.5, active ? '#fff' : GOLD, 'left', 800);
+      b.x + 16, b.y + 41, 13.5, active ? '#fff' : GOLD, 'left', 800);
   });
-  if (st.toast && t < st.toast.until)
-    text(ctx, st.toast.msg, 640, 668, 18, GOLD, 'center', 900);
-  else
-    text(ctx, `Read the tide state first: ${tide.read} Finds pay coins for the LENS SHOP.`,
-      640, 668, 15, DIM, 'center', 700);
+  // TIDE CALL strip: call the type of your next find before you click it.
+  ctx.fillStyle = PANEL; rr(ctx, 24, 644, 1232, 28, 14); ctx.fill();
+  text(ctx, '🎯 TIDE CALL [C]', 40, 659, 15, GOLD, 'left', 900);
+  const foundTypes = new Set(st.scene.diffs.filter(d => st.found.has(d.id)).map(d => d.type));
+  CALL_CHIPS.forEach((chip, i) => {
+    const type = DIFF_TYPES[i], called = st.callType === chip.id, done = foundTypes.has(chip.id);
+    ctx.fillStyle = called ? ACCENT : 'rgba(255,255,255,.07)';
+    rr(ctx, chip.x, chip.y + 3, chip.w, chip.h - 6, 11); ctx.fill();
+    ctx.strokeStyle = called ? GOLD : 'rgba(244,241,222,.3)'; ctx.lineWidth = called ? 2.5 : 1.5;
+    rr(ctx, chip.x, chip.y + 3, chip.w, chip.h - 6, 11); ctx.stroke();
+    text(ctx, done ? `✓ ${CALL_SHORT[chip.id]}` : `${CALL_SHORT[chip.id]} ${type.coins}🪙`,
+      chip.x + chip.w / 2, chip.y + 15, 13.5, done ? DIM : called ? '#fff' : INK, 'center', 900);
+  });
+  text(ctx, `right: +${CALL_BONUS_SCORE}, 2x coins · CHAIN x${st.callChain || 0}`,
+    1240, 659, 14.5, GOLD, 'right', 900);
+  // toast pill floats over the panels' lower edge (transient, clicks pass through)
+  if (st.toast && t < st.toast.until) {
+    ctx.font = '800 16px system-ui, sans-serif';
+    const w = Math.min(1140, ctx.measureText(st.toast.msg).width + 40);
+    ctx.fillStyle = 'rgba(8,18,32,.93)'; rr(ctx, 640 - w / 2, 454, w, 34, 17); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,214,10,.55)'; ctx.lineWidth = 1.5; rr(ctx, 640 - w / 2, 454, w, 34, 17); ctx.stroke();
+    text(ctx, st.toast.msg, 640, 472, 16, GOLD, 'center', 800);
+  }
   footer(ctx, st);
 }
 
@@ -371,11 +392,11 @@ function drawMenu(ctx, st, t) {
     'Two panels. One Nusantara scene, before and after the tide.',
     'Exactly 7 differences hide in every scene — one of each type:',
     'color swap · missing · added · moved · count · sign text · pattern.',
-    'Read the TIDE STATE first: fog, dusk, glow and rain change',
-    'every lens effectiveness %. Finds pay coins by type — spend',
-    'them in the LENS SHOP on charges and permanent upgrades.',
-    'Draft supply cards that stack, stamp all 36 scenes in your',
-    'COLLECTION LOG, and climb the ranks. Progression is the game.',
+    '🎯 TIDE CALL [C]: call the type of your next find first —',
+    'a right call pays +50 and double coins, building your CHAIN.',
+    'Read the TIDE STATE: fog, dusk, glow and rain change every',
+    'lens effectiveness %. Finds pay coins for the LENS SHOP.',
+    'Draft supplies that stack, stamp 36 scenes. Progression rules.',
   ];
   lines.forEach((l, i) => text(ctx, l, 50, 232 + i * 27, 18, INK, 'left', 600));
   // lens strip
@@ -499,7 +520,7 @@ function drawDebrief(ctx, st, t) {
     ['Scenes cleared', `${st.history.filter(h => h.cleared).length}/${st.history.length}`],
     ['Differences found', `${st.totalFound}/${st.history.length * DIFFS_PER_SCENE}`],
     ['Accuracy', `${acc}%  (${st.misclicks} misclicks)`],
-    ['Best streak', `x${st.bestStreak}`],
+    ['Best streak / call chain', `x${st.bestStreak} · chain x${st.bestCallChain || 0} (${st.callsRight || 0} right calls)`],
     ['Coins', `🪙 ${st.coins} left · ${st.coinsEarned} earned`],
     ['Shop upgrades', `Wide Hint Lv${st.upgrades.wideHint} · Extra Time Lv${st.upgrades.extraTime} · Long Blink Lv${st.upgrades.longBlink}`],
   ];

@@ -1,6 +1,6 @@
 // Pure world logic: deterministic scene building, differences, clicking, scoring.
 // No canvas, no DOM — the node dossier and autopilot run this exact code.
-import { SCENES, DIFF_TYPES, DIFFS_PER_SCENE, OBJECT_COLORS, RANKS, TIDE_STATES } from './data.js';
+import { SCENES, DIFF_TYPES, DIFFS_PER_SCENE, OBJECT_COLORS, RANKS, TIDE_STATES, CALL_BONUS_SCORE } from './data.js';
 import { rngFrom } from './random.js';
 
 export const PANEL_W = 600;
@@ -163,6 +163,37 @@ export function attemptClick(scene, foundIds, x, y) {
     if (dist <= d.r && dist < bestD) { best = d; bestD = dist; }
   }
   return best;
+}
+
+// ---- TIDE CALL: pure logic, shared by game, autopilot and dossier ----
+// Types still unfound in this scene (each type appears exactly once).
+export function unfoundTypes(diffs, foundIds) {
+  const foundTypes = new Set(diffs.filter(d => foundIds.has(d.id)).map(d => d.type));
+  return DIFF_TYPES.filter(t => !foundTypes.has(t.id));
+}
+// A scene opens with the highest-paying call armed (Pattern, 16 coins):
+// the richest call is also the hardest read, so re-calling is a decision.
+export function defaultCallType(diffs, foundIds = new Set()) {
+  const left = unfoundTypes(diffs, foundIds);
+  if (!left.length) return null;
+  return left.reduce((a, t) => (t.coins > a.coins ? t : a)).id;
+}
+// [C] cycles the call through unfound types only, in DIFF_TYPES order.
+export function nextCallType(diffs, foundIds, currentId) {
+  const left = unfoundTypes(diffs, foundIds);
+  if (!left.length) return null;
+  const i = left.findIndex(t => t.id === currentId);
+  return left[(i + 1) % left.length].id;
+}
+// Resolve one find against the armed call. Right: +50 score, the find's
+// coins are doubled (coinBonus = the type's coin value), chain grows.
+// Wrong type: no bonus, chain resets, call stays armed for the next find.
+export function resolveCall(callType, hitType, chain) {
+  if (callType && callType === hitType) {
+    const t = DIFF_TYPES.find(x => x.id === hitType);
+    return { right: true, chain: chain + 1, scoreBonus: CALL_BONUS_SCORE, coinBonus: t ? t.coins : 0 };
+  }
+  return { right: false, chain: 0, scoreBonus: 0, coinBonus: 0 };
 }
 
 export function rankFor(score) {

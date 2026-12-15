@@ -16,6 +16,15 @@ export const DIFF_TYPES = [
   { id: 'pattern', name: 'Pattern Change', coins: 16, hint: 'Stripes, dots, checks — the pattern flipped.' },
 ];
 export const COINS_PER_SCENE = DIFF_TYPES.reduce((a, t) => a + t.coins, 0); // 80
+
+
+// TIDE CALL [C]: the second named mechanic. Call the TYPE of your next find
+// before you click it. A right call pays +50 score and doubles that find's
+// coins, and builds your CALL CHAIN; a wrong-type find resets the chain
+// (the call itself stays armed). Calling Pattern pays the most coins (16)
+// but is the hardest read; calling Color pays least (8) and is easiest —
+// the call is a real trade-off on every single find, not a free bonus.
+export const CALL_BONUS_SCORE = 50;
 export const CLEAR_COIN_BONUS = 25;
 export const START_COINS = 60;
 

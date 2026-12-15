@@ -4,10 +4,10 @@
 [![rank](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/dracximer-sys/spot-difference-20261215/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
 [![reward](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/dracximer-sys/spot-difference-20261215/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
 
-**BLINK COMPARE spot-the-difference: 36 Nusantara scenes, 252 differences
-(7 per scene, one of each type), 6 tide states, 4 lenses, a coin shop
-economy, 12 persistent draft supply cards, a 36-stamp collection log,
-and 7 ranks. Progression is the game.**
+**BLINK COMPARE + TIDE CALL spot-the-difference: 36 Nusantara scenes, 252
+differences (7 per scene, one of each type), 6 tide states, 4 lenses, a
+coin shop economy, 12 persistent draft supply cards, a 36-stamp collection
+log, and 7 ranks. Progression is the game.**
 
 Two panels show the same harbor, market, temple yard, rice terrace or night
 market — before and after the tide. Exactly 7 things changed. Read the
@@ -20,6 +20,19 @@ Press **B** and the right panel blinks between BEFORE and AFTER. Changed
 pixels jump out at your eyes the way astronomers blink-compare star plates
 to find moving objects. Charges are limited — and how long the blink lasts
 depends on the tide state you are standing in.
+
+## The second named mechanic: TIDE CALL [C]
+
+Spotting a change is easy. **Naming** it is the skill. Press **C** (or click
+a type chip in the TIDE CALL strip under the lenses) to call the type of
+your next find — Color, Missing, Added, Moved, Count, Sign or Pattern —
+*before* you click it. A right call pays **+50 score and double coins** and
+builds your **CALL CHAIN**; finding a different type resets the chain (the
+call stays armed). Every scene opens with the richest call armed — Pattern,
+16 coins, the hardest read — so re-calling to an easier type is a real
+trade-off on every find: Color pays only 8. The strip shows all 7 types
+with coin values, the armed call lit, found types ticked off, and your
+chain — the decision is on screen the whole scene.
 
 ## Read the condition: 6 tide states
 
@@ -68,6 +81,8 @@ Failed scenes stamp an X. Collect all 36.
 ## How to play
 
 - Click a difference in **either** panel. Found differences ring green in both.
+- **TIDE CALL [C]**: call the type of your next find before clicking it —
+  right call +50 and double coins, chain builds; wrong type resets the chain.
 - Every scene hides exactly 7 differences, one of each type: **color swap,
   missing object, added object, moved object, count change, sign text change,
   pattern change**.
@@ -106,6 +121,8 @@ Failed scenes stamp an X. Collect all 36.
 - **Shop economy**: 7 shop items (4 charge packs + 3 permanent upgrades),
   coin values per difference type, clear bonus, starting purse.
 - **12 draft supply cards**, pick 1 of 2, persistent and stacking.
+- **TIDE CALL**: 7 callable types, +50 score and double coins per right
+  call, CALL CHAIN tracked into the debrief (right calls + best chain).
 - **Collection log**: 36 stamp slots. **7 ranks**, **4 lenses**, timer,
   misclick penalty, streak/combo, dense HUD (scene, progression stamps,
   found x/7, time, score, streak, rank, tide-state chip, supplies strip,
@@ -122,7 +139,8 @@ node tools/dossier.mjs     # deterministic JSON dossier (same bytes every run)
 
 Screenshot states: `?shot=menu|play|draft|debrief&seed=1`.
 The play shot catches BLINK COMPARE at 140% in Fog with the tide-state chip,
-supplies strip and coin purse on the HUD; the draft shot shows the supply
-draft and the LENS SHOP side by side.
+supplies strip and coin purse on the HUD, and the TIDE CALL strip armed with
+a live CHAIN x2; the draft shot shows the supply draft and the LENS SHOP
+side by side.
 
 Plain canvas + ES modules, no dependencies, works offline. MIT licensed.

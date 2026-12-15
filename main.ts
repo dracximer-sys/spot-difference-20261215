@@ -4,9 +4,11 @@
 // modules, no library and no network request), and the program hands it
 // in. It copies game/ and screenshots/ from beside this file to /output
 // and writes /output/dossier.json, the summary the judge reads, with the
-// vendored make.fun library. The game itself: BLINK COMPARE — 36
+// vendored make.fun library. The game itself: BLINK COMPARE + TIDE CALL — 36
 // Nusantara scenes, 252 differences, 6 tide states that change lens
-// effectiveness, a lens shop economy and persistent draft supplies.
+// effectiveness, a lens shop economy, persistent draft supplies, and
+// TIDE CALL: call the type of your next find before clicking it (+50
+// score and double coins per right call, CALL CHAIN on screen).
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
