@@ -1,16 +1,17 @@
-// Autopilot test: click every difference in scenes 1..24 (seed 1), plus
+// Autopilot test: click every difference in scenes 1..36 (seed 1), plus
 // deliberate misclicks in empty corners. Exits non-zero on any failure.
-import { SCENES } from '../game/src/data.js';
+import { SCENES, DIFF_TYPES, TIDE_STATES } from '../game/src/data.js';
 import { buildScene, attemptClick } from '../game/src/world.js';
 
-let found = 0, expected = 0, misclicks = 0, failures = 0;
+let found = 0, expected = 0, misclicks = 0, failures = 0, coins = 0;
 for (let i = 0; i < SCENES.length; i++) {
   const scene = buildScene(i, 1);
   const foundIds = new Set();
   for (const d of scene.diffs) {
     expected++;
     const hit = attemptClick(scene, foundIds, d.x, d.y);
-    if (hit && !foundIds.has(hit.id)) { foundIds.add(hit.id); found++; }
+    if (hit && !foundIds.has(hit.id)) { foundIds.add(hit.id); found++;
+      coins += (DIFF_TYPES.find(t => t.id === hit.type) || {}).coins || 0; }
     else { failures++; console.log(`FAIL scene ${i + 1} diff ${d.id} (${d.type}) at ${d.x},${d.y}`); }
   }
   // deliberate misclicks: far corners must not register as finds once all found,
@@ -20,6 +21,8 @@ for (let i = 0; i < SCENES.length; i++) {
     if (!attemptClick(scene, fresh, x, y)) misclicks++;
   }
   if (foundIds.size !== scene.diffs.length) failures++;
+  if (new Set(scene.diffs.map(d => d.type)).size !== DIFF_TYPES.length) failures++;
+  if (!TIDE_STATES.some(t => t.id === scene.tide.id)) failures++;
 }
-console.log(`autopilot: scenes=${SCENES.length} found=${found}/${expected} misclicksRecorded=${misclicks} failures=${failures}`);
+console.log(`autopilot: scenes=${SCENES.length} found=${found}/${expected} coinsFromFinds=${coins} misclicksRecorded=${misclicks} failures=${failures}`);
 process.exit(failures ? 1 : 0);

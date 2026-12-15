@@ -1,6 +1,6 @@
 // Pure world logic: deterministic scene building, differences, clicking, scoring.
 // No canvas, no DOM — the node dossier and autopilot run this exact code.
-import { SCENES, DIFF_TYPES, DIFFS_PER_SCENE, OBJECT_COLORS, RANKS } from './data.js';
+import { SCENES, DIFF_TYPES, DIFFS_PER_SCENE, OBJECT_COLORS, RANKS, TIDE_STATES } from './data.js';
 import { rngFrom } from './random.js';
 
 export const PANEL_W = 600;
@@ -145,7 +145,13 @@ export function buildScene(sceneIndex, seed = 1) {
       label: `${o.kind} changed color` });
   }
   diffs.forEach((d, i) => { d.id = i; });
-  return { def, sceneIndex, objectsA: A, objectsB: B, diffs, horizon: HORIZON };
+  // Tide state bites for real: the condition shrinks the click target of the
+  // difference type it hides (dusk eats color, fog eats sign text, lantern
+  // glow flattens pattern). Reading the condition = knowing what to lens.
+  const tide = TIDE_STATES.find(t => t.id === def.tide) || TIDE_STATES[0];
+  const hiddenByTide = { dusk: 'color', fog: 'sign', glow: 'pattern' }[tide.id];
+  for (const d of diffs) if (d.type === hiddenByTide) { d.r = Math.round(d.r * 0.72); d.tideHard = true; }
+  return { def, tide, sceneIndex, objectsA: A, objectsB: B, diffs, horizon: HORIZON };
 }
 
 // One click in panel-local coordinates. Returns the diff hit or null (misclick).

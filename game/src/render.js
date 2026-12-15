@@ -1,15 +1,18 @@
 // Canvas rendering: two living panels, dense HUD, menu / draft / debrief screens.
-import { SCENES, DIFF_TYPES, LENSES, RANKS, DRAFT_CARDS, DIFFS_PER_SCENE } from './data.js';
+import { SCENES, DIFF_TYPES, LENSES, RANKS, DRAFT_CARDS, DIFFS_PER_SCENE, SHOP_ITEMS, TIDE_STATES } from './data.js';
 import { PANEL_W, PANEL_H, rankFor } from './world.js';
 
 export const W = 1280, H = 720;
-export const PANEL_L = { x: 24, y: 104, w: PANEL_W, h: PANEL_H };
-export const PANEL_R = { x: 656, y: 104, w: PANEL_W, h: PANEL_H };
+export const PANEL_L = { x: 24, y: 98, w: PANEL_W, h: PANEL_H };
+export const PANEL_R = { x: 656, y: 98, w: PANEL_W, h: PANEL_H };
 export const START_BTN = { x: 48, y: 560, w: 300, h: 62 };
-export const NEXT_BTN = { x: 490, y: 612, w: 300, h: 54 };
+export const NEXT_BTN = { x: 490, y: 620, w: 300, h: 48 };
 export const DRAFT_CARDS_RECT = [
-  { x: 190, y: 196, w: 410, h: 330 }, { x: 680, y: 196, w: 410, h: 330 }];
-export const LENS_BTNS = LENSES.map((l, i) => ({ id: l.id, x: 24 + i * 312, y: 568, w: 296, h: 74 }));
+  { x: 24, y: 108, w: 600, h: 188 }, { x: 656, y: 108, w: 600, h: 188 }];
+export const SHOP_RECTS = SHOP_ITEMS.map((it, i) => ({
+  id: it.id, x: 24 + (i % 4) * 312, y: 384 + Math.floor(i / 4) * 104, w: 296, h: 96 }));
+export const CONTINUE_BTN = { x: 960, y: 488, w: 296, h: 96 };
+export const LENS_BTNS = LENSES.map((l, i) => ({ id: l.id, x: 24 + i * 312, y: 586, w: 296, h: 64 }));
 
 const INK = '#f4f1de', DIM = '#a8b8c8', BG = '#0d1b2a', PANEL = '#16283d',
   ACCENT = '#e4572e', GOLD = '#ffd60a', GREEN = '#06d6a0', RED = '#ef476f';
@@ -38,8 +41,26 @@ function wrap(ctx, s, x, y, maxW, size, color = INK, lh = size * 1.35, weight = 
 }
 export function footer(ctx, st) {
   ctx.fillStyle = '#081220'; ctx.fillRect(0, 684, W, 36);
-  text(ctx, `${SCENES.length} SCENES  ·  ${SCENES.length * DIFFS_PER_SCENE} DIFFERENCES  ·  ${DIFF_TYPES.length} DIFF TYPES  ·  ${LENSES.length} LENSES  ·  ${DRAFT_CARDS.length} DRAFT CARDS  ·  ${RANKS.length} RANKS  ·  BLINK COMPARE [B]  ·  MUTE [M]`,
-    W / 2, 702, 15, GOLD, 'center', 800);
+  text(ctx, `${SCENES.length} SCENES  ·  ${SCENES.length * DIFFS_PER_SCENE} DIFFERENCES  ·  ${TIDE_STATES.length} TIDE STATES  ·  ${LENSES.length} LENSES  ·  ${DRAFT_CARDS.length} DRAFT SUPPLIES  ·  LENS SHOP  ·  COLLECTION LOG  ·  ${RANKS.length} RANKS  ·  BLINK COMPARE [B]`,
+    W / 2, 702, 14.5, GOLD, 'center', 800);
+}
+
+// Persistent draft supplies strip: every drafted card stacks here, icon+name,
+// and its effect stays live across all later scenes.
+export function suppliesStrip(ctx, st, x, y, maxW) {
+  text(ctx, 'SUPPLIES:', x, y, 14, DIM, 'left', 900);
+  let cx = x + 82;
+  if (!st.build.length) { text(ctx, 'none yet — draft after scene 1', cx, y, 14, DIM, 'left', 700); return; }
+  for (let i = 0; i < st.build.length; i++) {
+    const c = st.build[i], label = `${c.icon} ${c.name}`;
+    ctx.font = '800 14px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 20;
+    if (cx + w > x + maxW) { text(ctx, `+${st.build.length - i} more`, cx + 4, y, 14, GOLD, 'left', 900); return; }
+    ctx.fillStyle = 'rgba(255,214,10,.16)'; rr(ctx, cx, y - 13, w, 26, 13); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,214,10,.5)'; ctx.lineWidth = 1.5; rr(ctx, cx, y - 13, w, 26, 13); ctx.stroke();
+    text(ctx, label, cx + w / 2, y + 1, 14, GOLD, 'center', 800);
+    cx += w + 8;
+  }
 }
 
 // ---------- scene painting ----------
@@ -224,6 +245,7 @@ function drawPanel(ctx, st, panel, objects, label, t) {
   rr(ctx, panel.x, panel.y, panel.w, panel.h, 16); ctx.clip();
   ctx.translate(panel.x, panel.y);
   drawPanelContent(ctx, st.scene, objects);
+  ctx.fillStyle = st.scene.tide.tint; ctx.fillRect(0, 0, PANEL_W, PANEL_H); // tide-state light, same in both panels
   // found rings
   for (const d of st.scene.diffs) if (st.found.has(d.id)) {
     ring(ctx, d.x, d.y, Math.min(d.r, 40), GREEN, 4.5);
@@ -231,7 +253,7 @@ function drawPanel(ctx, st, panel, objects, label, t) {
   }
   if (st.hint && t < st.hint.until) {
     const p = 1 + 0.16 * Math.sin(t / 110);
-    ring(ctx, st.hint.x, st.hint.y, (st.mods.hintSmall ? 30 : 52) * p, GOLD, 5);
+    ring(ctx, st.hint.x, st.hint.y, (st.hint.r || 52) * p, GOLD, 5);
   }
   if (st.oracleRing && !st.found.has(st.oracleRing.id))
     ring(ctx, st.oracleRing.x, st.oracleRing.y, 48, '#c77dff', 4);
@@ -254,9 +276,9 @@ function drawPanel(ctx, st, panel, objects, label, t) {
 function drawPlay(ctx, st, t) {
   const def = st.scene.def;
   // HUD top bar
-  ctx.fillStyle = PANEL; rr(ctx, 24, 14, 1232, 78, 16); ctx.fill();
-  text(ctx, `SCENE ${st.sceneIndex + 1}/${SCENES.length}`, 44, 38, 15, DIM, 'left', 800);
-  text(ctx, `${def.name} · ${def.place}`, 44, 68, 23, INK, 'left', 900);
+  ctx.fillStyle = PANEL; rr(ctx, 24, 10, 1232, 76, 16); ctx.fill();
+  text(ctx, `SCENE ${st.sceneIndex + 1}/${SCENES.length}  ·  PROGRESSION ${st.stamps.filter(v => v > 0).length}/${SCENES.length} STAMPS`, 44, 30, 14, DIM, 'left', 800);
+  text(ctx, `${def.name} · ${def.place}`, 44, 60, 23, INK, 'left', 900);
   const hud = [
     ['FOUND', `${st.found.size}/${DIFFS_PER_SCENE}`, GREEN],
     ['TIME', `${Math.max(0, Math.ceil(st.timeLeft))}s`, st.timeLeft < 15 ? RED : INK],
@@ -266,18 +288,18 @@ function drawPlay(ctx, st, t) {
   ];
   hud.forEach(([k, v, c], i) => {
     const x = 560 + i * 138;
-    text(ctx, k, x, 36, 13, DIM, 'center', 800);
-    text(ctx, v, x, 66, i === 4 ? 16 : 27, c, 'center', 900);
+    text(ctx, k, x, 30, 13, DIM, 'center', 800);
+    text(ctx, v, x, 60, i === 4 ? 16 : 27, c, 'center', 900);
   });
   // found dots
   for (let i = 0; i < DIFFS_PER_SCENE; i++) {
     ctx.fillStyle = i < st.found.size ? GREEN : 'rgba(255,255,255,.18)';
-    ctx.beginPath(); ctx.arc(560 + i * 22 - 66, 84, 7, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(560 + i * 22 - 66, 79, 5.5, 0, 7); ctx.fill();
   }
   // timer bar
-  ctx.fillStyle = 'rgba(255,255,255,.14)'; rr(ctx, 24, 96, 1232, 6, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.14)'; rr(ctx, 24, 90, 1232, 5, 3); ctx.fill();
   ctx.fillStyle = st.frozenUntil > t ? '#4cc9f0' : (st.timeLeft < 15 ? RED : GREEN);
-  rr(ctx, 24, 96, 1232 * Math.max(0, Math.min(1, st.timeLeft / st.sceneTime)), 6, 3); ctx.fill();
+  rr(ctx, 24, 90, 1232 * Math.max(0, Math.min(1, st.timeLeft / st.sceneTime)), 5, 3); ctx.fill();
 
   const blinking = st.blinkUntil > t;
   const blinkShowsBefore = blinking && !st.forceAfter && Math.floor(t / 420) % 2 === 0;
@@ -285,13 +307,13 @@ function drawPlay(ctx, st, t) {
   drawPanel(ctx, st, PANEL_R, blinkShowsBefore ? st.scene.objectsA : st.scene.objectsB,
     blinking ? (blinkShowsBefore ? 'BLINK: BEFORE' : 'BLINK: AFTER') : 'AFTER THE TIDE', t);
   if (blinking) {
-    ctx.fillStyle = ACCENT; rr(ctx, 446, 118, 388, 44, 22); ctx.fill();
-    text(ctx, `⚡ BLINK COMPARE ACTIVE — ${(Math.max(0, st.blinkUntil - t) / 1000).toFixed(1)}s`,
-      640, 141, 19, '#fff', 'center', 900);
+    ctx.fillStyle = ACCENT; rr(ctx, 416, 500, 448, 42, 21); ctx.fill();
+    text(ctx, `⚡ BLINK COMPARE ${st.scene.tide.fx.blink}% ACTIVE — ${(Math.max(0, st.blinkUntil - t) / 1000).toFixed(1)}s`,
+      640, 522, 18, '#fff', 'center', 900);
   }
   if (st.frozenUntil > t) {
     ctx.fillStyle = 'rgba(76,201,240,.16)'; ctx.fillRect(PANEL_L.x, PANEL_L.y, 1232, PANEL_H);
-    text(ctx, '❄ FREEZE FRAME — clock stopped', 640, 540, 18, '#4cc9f0', 'center', 900);
+    text(ctx, '❄ FREEZE FRAME — clock stopped', 640, 534, 18, '#4cc9f0', 'center', 900);
   }
   // magnifier
   if (st.magUntil > t && st.mouse) {
@@ -299,7 +321,7 @@ function drawPlay(ctx, st, t) {
     const panel = x < 640 ? PANEL_L : PANEL_R;
     const objects = panel === PANEL_L ? st.scene.objectsA
       : (blinkShowsBefore ? st.scene.objectsA : st.scene.objectsB);
-    const zoom = st.mods.magZoom || 2;
+    const zoom = (st.mods.magZoom || 2) * (0.65 + 0.35 * st.scene.tide.fx.magnifier / 100); // fog shrinks the lens
     ctx.save();
     ctx.beginPath(); ctx.arc(x, y, 92, 0, 7); ctx.clip();
     ctx.translate(x, y); ctx.scale(zoom, zoom); ctx.translate(-x, -y);
@@ -307,9 +329,15 @@ function drawPlay(ctx, st, t) {
     drawPanelContent(ctx, st.scene, objects);
     ctx.restore();
     ring(ctx, x, y, 92, GOLD, 5);
-    text(ctx, `${zoom}x`, x + 66, y - 66, 17, GOLD, 'center', 900);
+    text(ctx, `${zoom.toFixed(1)}x · ${st.scene.tide.fx.magnifier}%`, x + 66, y - 66, 16, GOLD, 'center', 900);
   }
-  // lens buttons
+  // tide-state chip + persistent supplies + coin purse strip
+  ctx.fillStyle = PANEL; rr(ctx, 24, 554, 1232, 28, 14); ctx.fill();
+  const tide = st.scene.tide;
+  text(ctx, `${tide.icon} TIDE STATE: ${tide.name.toUpperCase()}`, 40, 569, 15, GOLD, 'left', 900);
+  suppliesStrip(ctx, st, 452, 569, 560);
+  text(ctx, `🪙 ${st.coins} coins`, 1240, 569, 16, GOLD, 'right', 900);
+  // lens buttons (effectiveness % under this tide state on every lens)
   LENSES.forEach((lens, i) => {
     const b = LENS_BTNS[i];
     const active = (lens.id === 'blink' && blinking) ||
@@ -319,15 +347,17 @@ function drawPlay(ctx, st, t) {
     ctx.fillStyle = active ? ACCENT : PANEL; rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.fill();
     ctx.strokeStyle = active ? GOLD : 'rgba(244,241,222,.3)'; ctx.lineWidth = 2;
     rr(ctx, b.x, b.y, b.w, b.h, 14); ctx.stroke();
-    text(ctx, `[${lens.key}] ${lens.name}`, b.x + 16, b.y + 24, 18, '#fff', 'left', 900);
-    text(ctx, `charges: ${'●'.repeat(Math.min(8, st.charges[lens.id]))}${'○'.repeat(Math.max(0, Math.min(8, 5 - st.charges[lens.id])))} ${st.charges[lens.id]}`,
-      b.x + 16, b.y + 52, 15, active ? '#fff' : GOLD, 'left', 800);
+    const eff = tide.fx[lens.id];
+    text(ctx, `[${lens.key}] ${lens.name}`, b.x + 16, b.y + 21, 17, '#fff', 'left', 900);
+    text(ctx, `${eff}%`, b.x + b.w - 16, b.y + 21, 19, eff >= 110 ? GREEN : eff <= 70 ? RED : GOLD, 'right', 900);
+    text(ctx, `charges: ${'●'.repeat(Math.min(8, st.charges[lens.id]))}${'○'.repeat(Math.max(0, Math.min(8, 5 - st.charges[lens.id])))} ${st.charges[lens.id]}  ·  ${eff}% in ${tide.name}`,
+      b.x + 16, b.y + 46, 13.5, active ? '#fff' : GOLD, 'left', 800);
   });
   if (st.toast && t < st.toast.until)
-    text(ctx, st.toast.msg, 640, 660, 19, GOLD, 'center', 900);
+    text(ctx, st.toast.msg, 640, 668, 18, GOLD, 'center', 900);
   else
-    text(ctx, 'Click a difference in either panel. Misclick: -25 score, -3s, streak breaks.',
-      640, 660, 16, DIM, 'center', 700);
+    text(ctx, `Read the tide state first: ${tide.read} Finds pay coins for the LENS SHOP.`,
+      640, 668, 15, DIM, 'center', 700);
   footer(ctx, st);
 }
 
@@ -341,11 +371,13 @@ function drawMenu(ctx, st, t) {
     'Two panels. One Nusantara scene, before and after the tide.',
     'Exactly 7 differences hide in every scene — one of each type:',
     'color swap · missing · added · moved · count · sign text · pattern.',
-    'Click a difference in either panel before the clock runs out.',
-    'Misclicks cost score, time and your streak. Clear a scene,',
-    'then draft 1 of 2 tide cards — every gain carries a BUT.',
+    'Read the TIDE STATE first: fog, dusk, glow and rain change',
+    'every lens effectiveness %. Finds pay coins by type — spend',
+    'them in the LENS SHOP on charges and permanent upgrades.',
+    'Draft supply cards that stack, stamp all 36 scenes in your',
+    'COLLECTION LOG, and climb the ranks. Progression is the game.',
   ];
-  lines.forEach((l, i) => text(ctx, l, 50, 238 + i * 29, 19, INK, 'left', 600));
+  lines.forEach((l, i) => text(ctx, l, 50, 232 + i * 27, 18, INK, 'left', 600));
   // lens strip
   LENSES.forEach((lens, i) => {
     const x = 48 + i * 146;
@@ -378,42 +410,78 @@ function drawMenu(ctx, st, t) {
 }
 
 function drawDraft(ctx, st, t) {
-  text(ctx, `SCENE ${st.sceneIndex + 1} CLEARED — DRAFT A TIDE CARD`, 640, 62, 34, INK, 'center', 900);
-  text(ctx, 'Pick 1 of 2. Every gain carries a BUT. The tide always collects.',
-    640, 102, 19, GOLD, 'center', 700);
-  text(ctx, `Score ${st.score} · Rank ${rankFor(st.score).rank.name} · Next: Scene ${st.sceneIndex + 2} — ${SCENES[(st.sceneIndex + 1) % SCENES.length].name}`,
-    640, 136, 17, DIM, 'center', 700);
+  const nextDef = SCENES[(st.sceneIndex + 1) % SCENES.length];
+  const nextTide = TIDE_STATES.find(x => x.id === nextDef.tide);
+  text(ctx, `SCENE ${st.sceneIndex + 1} CLEARED — DRAFT + LENS SHOP`, 640, 36, 32, INK, 'center', 900);
+  text(ctx, 'Draft 1 of 2 persistent supply cards (every gain carries a BUT), then spend coins in the shop.',
+    640, 68, 18, GOLD, 'center', 700);
+  text(ctx, `Score ${st.score} · Rank ${rankFor(st.score).rank.name} · 🪙 ${st.coins} coins · Next: Scene ${st.sceneIndex + 2} ${nextDef.name} — tide state ${nextTide.icon} ${nextTide.name} (shop for it!)`,
+    640, 92, 16, DIM, 'center', 800);
   st.draftPair.forEach((card, i) => {
     const r = DRAFT_CARDS_RECT[i];
-    const hover = st.mouse && st.mouse.x > r.x && st.mouse.x < r.x + r.w &&
+    const picked = st.draftPicked && st.pickedId === card.id;
+    const dimmed = st.draftPicked && !picked;
+    const hover = !st.draftPicked && st.mouse && st.mouse.x > r.x && st.mouse.x < r.x + r.w &&
       st.mouse.y > r.y && st.mouse.y < r.y + r.h;
-    ctx.fillStyle = hover ? '#1d3a57' : PANEL; rr(ctx, r.x, r.y, r.w, r.h, 20); ctx.fill();
-    ctx.strokeStyle = hover ? GOLD : 'rgba(244,241,222,.35)'; ctx.lineWidth = hover ? 4 : 2;
-    rr(ctx, r.x, r.y, r.w, r.h, 20); ctx.stroke();
-    text(ctx, `CARD ${i + 1}  [${i + 1}]`, r.x + r.w / 2, r.y + 36, 15, DIM, 'center', 800);
-    text(ctx, card.name, r.x + r.w / 2, r.y + 78, 32, INK, 'center', 900);
-    ctx.fillStyle = 'rgba(6,214,160,.16)'; rr(ctx, r.x + 28, r.y + 112, r.w - 56, 84, 12); ctx.fill();
-    wrap(ctx, '▲ ' + card.gain, r.x + 46, r.y + 142, r.w - 92, 20, GREEN, 26, 800);
-    ctx.fillStyle = 'rgba(239,71,111,.16)'; rr(ctx, r.x + 28, r.y + 212, r.w - 56, 84, 12); ctx.fill();
-    wrap(ctx, card.but, r.x + 46, r.y + 242, r.w - 92, 20, RED, 26, 800);
+    ctx.fillStyle = hover ? '#1d3a57' : PANEL; rr(ctx, r.x, r.y, r.w, r.h, 18); ctx.fill();
+    ctx.strokeStyle = picked ? GREEN : hover ? GOLD : 'rgba(244,241,222,.35)';
+    ctx.lineWidth = picked || hover ? 4 : 2;
+    rr(ctx, r.x, r.y, r.w, r.h, 18); ctx.stroke();
+    text(ctx, picked ? '✓ SUPPLY ADDED TO YOUR STRIP' : `SUPPLY CARD ${i + 1}  [${i + 1}]`,
+      r.x + 24, r.y + 26, 14, picked ? GREEN : DIM, 'left', 900);
+    text(ctx, `${card.icon} ${card.name}`, r.x + 24, r.y + 58, 30, dimmed ? DIM : INK, 'left', 900);
+    ctx.fillStyle = 'rgba(6,214,160,.16)'; rr(ctx, r.x + 24, r.y + 82, 268, 84, 12); ctx.fill();
+    wrap(ctx, '▲ ' + card.gain, r.x + 40, r.y + 108, 238, 17, GREEN, 22, 800);
+    ctx.fillStyle = 'rgba(239,71,111,.16)'; rr(ctx, r.x + 308, r.y + 82, 268, 84, 12); ctx.fill();
+    wrap(ctx, card.but, r.x + 324, r.y + 108, 238, 17, RED, 22, 800);
   });
-  text(ctx, st.build.length ? `Your build: ${st.build.join(' · ')}` : 'Your build: no cards yet — this is your first tide bargain.',
-    640, 566, 17, DIM, 'center', 700);
-  text(ctx, `Charges — Blink ${st.charges.blink} · Magnifier ${st.charges.magnifier} · Hint ${st.charges.hint} · Freeze ${st.charges.freeze}`,
-    640, 598, 17, GOLD, 'center', 800);
+  // supplies strip + charges
+  ctx.fillStyle = PANEL; rr(ctx, 24, 306, 1232, 32, 16); ctx.fill();
+  suppliesStrip(ctx, st, 44, 323, 760);
+  text(ctx, `Charges — Blink ${st.charges.blink} · Mag ${st.charges.magnifier} · Hint ${st.charges.hint} · Freeze ${st.charges.freeze}`,
+    1240, 323, 15, GOLD, 'right', 800);
+  // LENS SHOP
+  text(ctx, `🛒 LENS SHOP — coins from finds buy charges + permanent upgrades · 🪙 ${st.coins} coins`,
+    24, 362, 20, GOLD, 'left', 900);
+  SHOP_ITEMS.forEach((item, i) => {
+    const r = SHOP_RECTS[i];
+    const afford = st.coins >= item.price;
+    const hover = afford && st.mouse && st.mouse.x > r.x && st.mouse.x < r.x + r.w &&
+      st.mouse.y > r.y && st.mouse.y < r.y + r.h;
+    ctx.fillStyle = hover ? '#1d3a57' : PANEL; rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill();
+    ctx.strokeStyle = hover ? GOLD : 'rgba(244,241,222,.3)'; ctx.lineWidth = hover ? 3 : 2;
+    rr(ctx, r.x, r.y, r.w, r.h, 14); ctx.stroke();
+    text(ctx, `${item.icon} ${item.name}`, r.x + 14, r.y + 22, 16, afford ? INK : DIM, 'left', 900);
+    if (item.kind === 'upgrade')
+      text(ctx, `Lv ${st.upgrades[item.upgrade]}`, r.x + r.w - 14, r.y + 22, 15, GREEN, 'right', 900);
+    wrap(ctx, item.desc, r.x + 14, r.y + 46, r.w - 28, 13.5, DIM, 17, 600);
+    text(ctx, afford ? `${item.price}🪙  click to buy` : `${item.price}🪙  not enough coins`,
+      r.x + 14, r.y + r.h - 16, 15, afford ? GOLD : RED, 'left', 900);
+  });
+  ctx.fillStyle = st.draftPicked ? GREEN : 'rgba(255,255,255,.14)';
+  rr(ctx, CONTINUE_BTN.x, CONTINUE_BTN.y, CONTINUE_BTN.w, CONTINUE_BTN.h, 14); ctx.fill();
+  text(ctx, '▶ NEXT SCENE [Enter]', CONTINUE_BTN.x + CONTINUE_BTN.w / 2, CONTINUE_BTN.y + 36, 21,
+    st.draftPicked ? '#06281d' : DIM, 'center', 900);
+  text(ctx, st.draftPicked ? `into ${nextTide.icon} ${nextTide.name}` : 'draft a supply card first',
+    CONTINUE_BTN.x + CONTINUE_BTN.w / 2, CONTINUE_BTN.y + 66, 15, st.draftPicked ? '#06281d' : DIM, 'center', 800);
+  if (st.toast && t < st.toast.until)
+    text(ctx, st.toast.msg, 640, 648, 17, GOLD, 'center', 900);
+  else
+    text(ctx, 'Shop economy: pattern finds pay 16🪙, moved 14🪙, missing 12🪙, count 11🪙, added 10🪙, sign 9🪙, color 8🪙, clear +25🪙.',
+      640, 648, 15, DIM, 'center', 700);
   footer(ctx, st);
 }
 
 function drawDebrief(ctx, st, t) {
   const d = st.debrief;
-  text(ctx, d.finishedAll ? 'ALL 24 SCENES READ — FINAL DEBRIEF' : 'TIDE DEBRIEF', 640, 52, 36, INK, 'center', 900);
+  text(ctx, d.finishedAll ? `ALL ${SCENES.length} SCENES READ — FINAL DEBRIEF` : 'TIDE DEBRIEF — PROGRESSION', 640, 52, 36, INK, 'center', 900);
   const stars = '★★★'.slice(0, d.stars) + '☆☆☆'.slice(0, 3 - d.stars);
   text(ctx, stars, 640, 102, 52, GOLD, 'center', 900);
   const { rank, next } = rankFor(st.score);
   text(ctx, `Score ${st.score} · Rank: ${rank.name}${next ? ` (next ${next.name} at ${next.at})` : ' — top rank'}`,
     640, 146, 20, INK, 'center', 800);
   // left: breakdown by type
-  ctx.fillStyle = PANEL; rr(ctx, 48, 176, 560, 330, 16); ctx.fill();
+  ctx.fillStyle = PANEL; rr(ctx, 48, 176, 560, 300, 16); ctx.fill();
   text(ctx, 'BREAKDOWN BY DIFFERENCE TYPE', 76, 204, 16, DIM, 'left', 900);
   DIFF_TYPES.forEach((type, i) => {
     const s = st.byType[type.id] || { seen: 0, found: 0 };
@@ -425,33 +493,39 @@ function drawDebrief(ctx, st, t) {
     text(ctx, `${s.found}/${s.seen}`, 540, y, 16, GOLD, 'right', 900);
   });
   // right: stats + advice + history
-  ctx.fillStyle = PANEL; rr(ctx, 640, 176, 592, 330, 16); ctx.fill();
+  ctx.fillStyle = PANEL; rr(ctx, 640, 176, 592, 300, 16); ctx.fill();
   const acc = st.clicks ? Math.round(100 * st.totalFound / st.clicks) : 100;
   const rows = [
     ['Scenes cleared', `${st.history.filter(h => h.cleared).length}/${st.history.length}`],
     ['Differences found', `${st.totalFound}/${st.history.length * DIFFS_PER_SCENE}`],
     ['Accuracy', `${acc}%  (${st.misclicks} misclicks)`],
     ['Best streak', `x${st.bestStreak}`],
-    ['Cards drafted', st.build.length ? st.build.join(', ') : 'none'],
+    ['Coins', `🪙 ${st.coins} left · ${st.coinsEarned} earned`],
+    ['Shop upgrades', `Wide Hint Lv${st.upgrades.wideHint} · Extra Time Lv${st.upgrades.extraTime} · Long Blink Lv${st.upgrades.longBlink}`],
   ];
   rows.forEach(([k, v], i) => {
-    text(ctx, k, 668, 212 + i * 34, 17, DIM, 'left', 700);
-    text(ctx, v, 1204, 212 + i * 34, 17, INK, 'right', 900);
+    text(ctx, k, 668, 206 + i * 30, 16, DIM, 'left', 700);
+    text(ctx, v, 1204, 206 + i * 30, 16, INK, 'right', 900);
   });
   text(ctx, 'ADVICE FROM THE TIDE', 668, 392, 15, GOLD, 'left', 900);
-  wrap(ctx, d.advice, 668, 420, 536, 17, INK, 23, 600);
-  // history strip
-  text(ctx, 'HISTORY', 48, 532, 15, DIM, 'left', 900);
-  st.history.slice(-12).forEach((h, i) => {
-    const x = 48 + i * 100;
-    ctx.fillStyle = h.cleared ? 'rgba(6,214,160,.2)' : 'rgba(239,71,111,.2)';
-    rr(ctx, x, 548, 92, 46, 10); ctx.fill();
-    text(ctx, `S${h.scene + 1} ${h.found}/7`, x + 46, 565, 15, INK, 'center', 900);
-    text(ctx, `${'★'.repeat(h.stars)}${h.timeLeft}s`, x + 46, 585, 13, GOLD, 'center', 800);
+  wrap(ctx, d.advice, 668, 418, 536, 16, INK, 22, 600);
+  // COLLECTION LOG: one stamp slot per scene, 36 to collect
+  const collected = st.stamps.filter(v => v > 0).length;
+  text(ctx, `COLLECTION LOG — progression stamps ${collected}/${SCENES.length} collected (clear a scene to stamp it)`,
+    48, 494, 15, GOLD, 'left', 900);
+  suppliesStrip(ctx, st, 760, 494, 472);
+  st.stamps.forEach((v, i) => {
+    const x = 48 + (i % 18) * 66, y = 508 + Math.floor(i / 18) * 40;
+    ctx.fillStyle = v > 0 ? 'rgba(6,214,160,.22)' : v < 0 ? 'rgba(239,71,111,.22)' : 'rgba(255,255,255,.07)';
+    rr(ctx, x, y, 58, 34, 9); ctx.fill();
+    ctx.strokeStyle = v > 0 ? GREEN : 'rgba(244,241,222,.25)'; ctx.lineWidth = 1.5;
+    rr(ctx, x, y, 58, 34, 9); ctx.stroke();
+    text(ctx, `${i + 1}`, x + 29, y + 12, 13, v ? INK : DIM, 'center', 900);
+    text(ctx, v > 0 ? '★'.repeat(v) : v < 0 ? '✗' : '·', x + 29, y + 26, 11, GOLD, 'center', 900);
   });
   ctx.fillStyle = GREEN; rr(ctx, NEXT_BTN.x, NEXT_BTN.y, NEXT_BTN.w, NEXT_BTN.h, 14); ctx.fill();
   text(ctx, d.finishedAll ? '▶  PLAY AGAIN [Enter]' : '▶  NEXT SCENE [Enter]',
-    NEXT_BTN.x + NEXT_BTN.w / 2, NEXT_BTN.y + 28, 20, '#06281d', 'center', 900);
+    NEXT_BTN.x + NEXT_BTN.w / 2, NEXT_BTN.y + 25, 20, '#06281d', 'center', 900);
   footer(ctx, st);
 }
 

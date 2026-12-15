@@ -1,17 +1,48 @@
 // TWIN TIDE content data. Everything countable in the game is counted from here.
-// 24 Nusantara scenes, each with its own palette, sign, ground and object mix.
+// 36 Nusantara scenes, each with its own palette, sign, ground and object mix.
+// Progression systems: coin shop economy, persistent draft supplies,
+// tide states that change lens effectiveness, and a 36-stamp collection log.
 
 export const DIFFS_PER_SCENE = 7;
 
+// Each difference type pays a different coin value into the shop economy.
 export const DIFF_TYPES = [
-  { id: 'color',   name: 'Color Swap',    hint: 'Same object, new paint.' },
-  { id: 'missing', name: 'Missing Object', hint: 'Something vanished with the tide.' },
-  { id: 'added',   name: 'Added Object',   hint: 'Something washed in that was not there.' },
-  { id: 'moved',   name: 'Moved Object',   hint: 'Same object, shifted along the shore.' },
-  { id: 'count',   name: 'Count Change',   hint: 'One became two — or three.' },
-  { id: 'sign',    name: 'Sign Text',      hint: 'Read the board. The words changed.' },
-  { id: 'pattern', name: 'Pattern Change', hint: 'Stripes, dots, checks — the pattern flipped.' },
+  { id: 'color',   name: 'Color Swap',    coins: 8,  hint: 'Same object, new paint.' },
+  { id: 'missing', name: 'Missing Object', coins: 12, hint: 'Something vanished with the tide.' },
+  { id: 'added',   name: 'Added Object',   coins: 10, hint: 'Something washed in that was not there.' },
+  { id: 'moved',   name: 'Moved Object',   coins: 14, hint: 'Same object, shifted along the shore.' },
+  { id: 'count',   name: 'Count Change',   coins: 11, hint: 'One became two — or three.' },
+  { id: 'sign',    name: 'Sign Text',      coins: 9,  hint: 'Read the board. The words changed.' },
+  { id: 'pattern', name: 'Pattern Change', coins: 16, hint: 'Stripes, dots, checks — the pattern flipped.' },
 ];
+export const COINS_PER_SCENE = DIFF_TYPES.reduce((a, t) => a + t.coins, 0); // 80
+export const CLEAR_COIN_BONUS = 25;
+export const START_COINS = 60;
+
+// TIDE STATE: every scene rolls one of 6 conditions (rotating, 6 scenes each).
+// Read the condition before spending lenses: fx is lens effectiveness in %
+// and scales that lens's duration (and hint radius / magnifier zoom) for real.
+export const TIDE_STATES = [
+  { id: 'dawn', name: 'Dawn', icon: '🌅', tint: 'rgba(242,166,90,.13)',
+    read: 'Soft first light. Every lens reads true.',
+    fx: { blink: 100, magnifier: 110, hint: 100, freeze: 100 } },
+  { id: 'fog', name: 'Fog', icon: '🌫', tint: 'rgba(230,238,245,.20)',
+    read: 'Fog swallows detail: magnifier weak, BLINK jumps out. Sign text is harder to click.',
+    fx: { blink: 140, magnifier: 55, hint: 90, freeze: 100 } },
+  { id: 'dusk', name: 'Dusk', icon: '🌇', tint: 'rgba(90,40,120,.16)',
+    read: 'Dusk eats color: color swaps are harder to click, hint rings bloom wider.',
+    fx: { blink: 110, magnifier: 80, hint: 145, freeze: 100 } },
+  { id: 'glow', name: 'Night Market Glow', icon: '🏮', tint: 'rgba(255,150,40,.12)',
+    read: 'Lantern glow flattens pattern: pattern swaps are harder, magnifier cuts through.',
+    fx: { blink: 90, magnifier: 135, hint: 110, freeze: 90 } },
+  { id: 'rain', name: 'Rain Squall', icon: '🌧', tint: 'rgba(70,110,160,.16)',
+    read: 'Rain streaks the panels: blink smears, freeze frame is precious.',
+    fx: { blink: 65, magnifier: 90, hint: 120, freeze: 140 } },
+  { id: 'noon', name: 'Golden Noon', icon: '☀️', tint: 'rgba(255,214,10,.08)',
+    read: 'Hard noon light. Everything is sharp, nothing is free.',
+    fx: { blink: 115, magnifier: 115, hint: 85, freeze: 85 } },
+];
+export const tideForScene = (i) => TIDE_STATES[(i + 1) % TIDE_STATES.length];
 
 // name, place, skyTop, skyBottom, ground, accent, signA, signB, groundType, kinds
 const S = (name, place, skyTop, skyBottom, ground, accent, signA, signB, groundType, kinds) =>
@@ -64,9 +95,35 @@ export const SCENES = [
     ['house', 'tree', 'person', 'flower', 'fence', 'bird', 'rock', 'lamp', 'flag', 'crate']),
   S('Lantern Festival', 'Festival Lampion', '#10002b', '#5a189a', '#240046', '#ff8500', 'LAMPION', 'FESTIVAL LAMPION', 'street',
     ['lantern', 'lantern', 'stall', 'person', 'flag', 'lamp', 'umbrella', 'crate', 'house', 'cart']),
+  S('Floating Market', 'Pasar Terapung Lok Baintan', '#f7b267', '#f4845f', '#2a9d8f', '#e63946', 'TERAPUNG', 'PASAR TERAPUNG', 'water',
+    ['boat', 'boat', 'stall', 'umbrella', 'person', 'crate', 'flag', 'palm', 'lantern', 'bird']),
+  S('Train Crossing', 'Perlintasan Kereta', '#a8dadc', '#f1faee', '#6c757d', '#ffb703', 'KERETA', 'KERETA API', 'street',
+    ['cart', 'lamp', 'fence', 'person', 'house', 'flag', 'crate', 'tree', 'tower', 'bird']),
+  S('Waterfall Trail', 'Air Terjun Tumpak Sewu', '#74c69d', '#d8f3dc', '#1b4332', '#4cc9f0', 'AIR TERJUN', 'TUMPAK SEWU', 'grass',
+    ['tree', 'rock', 'rock', 'person', 'flower', 'palm', 'bird', 'fence', 'lamp', 'house']),
+  S('Salt Fields', 'Tambak Garam Madura', '#caf0f8', '#ffffff', '#e9ecef', '#0077b6', 'GARAM', 'GARAM MADURA', 'sand',
+    ['house', 'person', 'crate', 'flag', 'umbrella', 'rock', 'lamp', 'cart', 'bird', 'fence']),
+  S('Wayang Stage', 'Panggung Wayang', '#3a0ca3', '#7209b7', '#240046', '#ffd60a', 'WAYANG', 'WAYANG KULIT', 'street',
+    ['lantern', 'stall', 'person', 'flag', 'lamp', 'house', 'umbrella', 'crate', 'cart', 'flower']),
+  S('Cliff Temple', 'Pura Uluwatu', '#ff9e6d', '#ffe8d6', '#606c38', '#bc4749', 'PURA', 'PURA ULUWATU', 'grass',
+    ['tower', 'palm', 'rock', 'person', 'flag', 'flower', 'lamp', 'bird', 'fence', 'tree']),
+  S('Bat Cave', 'Gua Kelelawar', '#22223b', '#4a4e69', '#1b263b', '#f2e9e4', 'GUA', 'GUA KELELAWAR', 'grass',
+    ['rock', 'tree', 'lamp', 'person', 'crate', 'fence', 'flower', 'bird', 'house', 'flag']),
+  S('Pearl Harbor', 'Pelabuhan Mutiara', '#90e0ef', '#e0fbfc', '#00b4d8', '#ef476f', 'MUTIARA', 'MUTIARA LAUT', 'water',
+    ['boat', 'stall', 'crate', 'person', 'umbrella', 'flag', 'lamp', 'palm', 'house', 'bird']),
+  S('Durian Orchard', 'Kebun Durian', '#95d5b2', '#fefae0', '#386641', '#f4d35e', 'DURIAN', 'DURIAN MONTONG', 'terrace',
+    ['tree', 'tree', 'crate', 'person', 'house', 'flower', 'fence', 'lamp', 'rock', 'cart']),
+  S('Kite Festival', 'Festival Layangan', '#4cc9f0', '#caf0f8', '#80b918', '#e63946', 'LAYANGAN', 'FESTIVAL LAYANGAN', 'grass',
+    ['flag', 'flag', 'person', 'umbrella', 'tree', 'house', 'flower', 'bird', 'lamp', 'crate']),
+  S('Canal Town', 'Kanal Banjarmasin', '#8ecae6', '#fefae0', '#219ebc', '#fb8500', 'KANAL', 'KANAL KOTA', 'water',
+    ['boat', 'house', 'house', 'lamp', 'person', 'crate', 'palm', 'flag', 'stall', 'bird']),
+  S('Moonlit Pier', 'Dermaga Bulan', '#0b132b', '#3a506b', '#1c2541', '#ffd60a', 'DERMAGA', 'DERMAGA BULAN', 'water',
+    ['boat', 'lamp', 'lantern', 'person', 'crate', 'flag', 'tower', 'rock', 'palm', 'bird']),
   S('Final Tide', 'Muara Terakhir', '#0d1b2a', '#e0e1dd', '#1b263b', '#e4572e', 'MUARA', 'MUARA TERAKHIR', 'water',
     ['boat', 'tower', 'lamp', 'lantern', 'person', 'flag', 'crate', 'palm', 'bird', 'house']),
 ];
+// Stamp each scene with its rotating tide state (6 scenes per state).
+SCENES.forEach((s, i) => { s.tide = tideForScene(i).id; });
 
 export const LENSES = [
   { id: 'blink', name: 'BLINK COMPARE', key: 'B', charges: 5,
@@ -81,28 +138,47 @@ export const LENSES = [
 
 export const RANKS = [
   { at: 0,    name: 'Tide Watcher',   note: 'Eyes on the water.' },
-  { at: 350,  name: 'Shore Spotter',  note: 'You notice what moved.' },
-  { at: 900,  name: 'Harbor Eye',     note: 'Nothing docks unseen.' },
-  { at: 1800, name: 'Blink Master',   note: 'The blink obeys you.' },
-  { at: 3200, name: 'Twin Reader',    note: 'Two scenes, one truth.' },
-  { at: 5200, name: 'Tide Oracle',    note: 'You see the change before it lands.' },
-  { at: 8000, name: 'Legend of the Twin Tide', note: 'The tide changes nothing past you.' },
+  { at: 525,  name: 'Shore Spotter',  note: 'You notice what moved.' },
+  { at: 1350,  name: 'Harbor Eye',     note: 'Nothing docks unseen.' },
+  { at: 2700, name: 'Blink Master',   note: 'The blink obeys you.' },
+  { at: 4800, name: 'Twin Reader',    note: 'Two scenes, one truth.' },
+  { at: 7800, name: 'Tide Oracle',    note: 'You see the change before it lands.' },
+  { at: 12000, name: 'Legend of the Twin Tide', note: 'The tide changes nothing past you.' },
 ];
 
 export const DRAFT_CARDS = [
-  { id: 'blink2',  name: 'Double Blink',   gain: '+2 BLINK COMPARE charges', but: 'BUT the clock runs 10% faster', fx: { blink: 2, clockRate: 1.1 } },
-  { id: 'hint2',   name: 'Sharp Ring',     gain: '+2 HINT RING charges', but: 'BUT each hint costs 15 score', fx: { hint: 2, hintCost: 15 } },
-  { id: 'time30',  name: 'Slow Tide',      gain: '+30s on every scene clock', but: 'BUT find bonus drops to 80', fx: { timeBonus: 30, findBase: 80 } },
-  { id: 'freeze2', name: 'Deep Freeze',    gain: '+2 FREEZE FRAME charges', but: 'BUT streak bonus is halved', fx: { freeze: 2, streakMul: 0.5 } },
-  { id: 'mag2',    name: 'Big Lens',       gain: '+2 MAGNIFIER charges, lens 2.6x', but: 'BUT misclicks cost 5s extra', fx: { magnifier: 2, magZoom: 2.6, misclickTime: 5 } },
-  { id: 'shield',  name: 'Calm Hands',     gain: 'First 2 misclicks each scene are free', but: 'BUT no time bonus at scene end', fx: { shield: 2, noTimeBonus: true } },
-  { id: 'greed',   name: 'Greedy Eye',     gain: 'Find bonus 140, streaks pay double', but: 'BUT misclick penalty is -60', fx: { findBase: 140, streakMul: 2, misclickScore: 60 } },
-  { id: 'steady',  name: 'Steady Streak',  gain: 'A misclick no longer breaks your streak', but: 'BUT find bonus drops to 90', fx: { keepStreak: true, findBase: 90 } },
-  { id: 'alllens', name: 'Lens Kit',       gain: '+1 charge of every lens', but: 'BUT scenes start with 10s less', fx: { blink: 1, hint: 1, freeze: 1, magnifier: 1, timeBonus: -10 } },
-  { id: 'swift',   name: 'Swift Spotter',  gain: 'Finishing fast pays +4 per second left', but: 'BUT hint rings shrink to a whisper', fx: { timeBonusRate: 4, hintSmall: true } },
-  { id: 'patient', name: 'Patient Tide',   gain: 'Misclick penalty is only -5', but: 'BUT the clock starts at 75s', fx: { misclickScore: 5, timeBonus: -15 } },
-  { id: 'oracle',  name: 'Oracle Glance',  gain: 'Each scene opens with one difference ringed', but: 'BUT that find pays 0', fx: { oracle: true } },
+  { id: 'blink2',  name: 'Double Blink', icon: '⚡',   gain: '+2 BLINK COMPARE charges', but: 'BUT the clock runs 10% faster', fx: { blink: 2, clockRate: 1.1 } },
+  { id: 'hint2',   name: 'Sharp Ring', icon: '◎',     gain: '+2 HINT RING charges', but: 'BUT each hint costs 15 score', fx: { hint: 2, hintCost: 15 } },
+  { id: 'time30',  name: 'Slow Tide', icon: '🐌',      gain: '+30s on every scene clock', but: 'BUT find bonus drops to 80', fx: { timeBonus: 30, findBase: 80 } },
+  { id: 'freeze2', name: 'Deep Freeze', icon: '❄',    gain: '+2 FREEZE FRAME charges', but: 'BUT streak bonus is halved', fx: { freeze: 2, streakMul: 0.5 } },
+  { id: 'mag2',    name: 'Big Lens', icon: '🔍',       gain: '+2 MAGNIFIER charges, lens 2.6x', but: 'BUT misclicks cost 5s extra', fx: { magnifier: 2, magZoom: 2.6, misclickTime: 5 } },
+  { id: 'shield',  name: 'Calm Hands', icon: '🛡',     gain: 'First 2 misclicks each scene are free', but: 'BUT no time bonus at scene end', fx: { shield: 2, noTimeBonus: true } },
+  { id: 'greed',   name: 'Greedy Eye', icon: '👁',     gain: 'Find bonus 140, streaks pay double', but: 'BUT misclick penalty is -60', fx: { findBase: 140, streakMul: 2, misclickScore: 60 } },
+  { id: 'steady',  name: 'Steady Streak', icon: '🔥',  gain: 'A misclick no longer breaks your streak', but: 'BUT find bonus drops to 90', fx: { keepStreak: true, findBase: 90 } },
+  { id: 'alllens', name: 'Lens Kit', icon: '🧰',       gain: '+1 charge of every lens', but: 'BUT scenes start with 10s less', fx: { blink: 1, hint: 1, freeze: 1, magnifier: 1, timeBonus: -10 } },
+  { id: 'swift',   name: 'Swift Spotter', icon: '💨',  gain: 'Finishing fast pays +4 per second left', but: 'BUT hint rings shrink to a whisper', fx: { timeBonusRate: 4, hintSmall: true } },
+  { id: 'patient', name: 'Patient Tide', icon: '🕊',   gain: 'Misclick penalty is only -5', but: 'BUT the clock starts at 75s', fx: { misclickScore: 5, timeBonus: -15 } },
+  { id: 'oracle',  name: 'Oracle Glance', icon: '🔮',  gain: 'Each scene opens with one difference ringed', but: 'BUT that find pays 0', fx: { oracle: true } },
 ];
 
 export const OBJECT_COLORS = ['#e4572e', '#f2a65a', '#2a9d8f', '#e9c46a', '#4361ee', '#d00000',
   '#7209b7', '#06d6a0', '#ef476f', '#118ab2', '#ffd166', '#073b4c', '#bc4749', '#588157'];
+
+// LENS SHOP: spend coins earned from finds between scenes. Charge packs are
+// instant; the three upgrades are permanent progression and stack by level.
+export const SHOP_ITEMS = [
+  { id: 'buy-blink', icon: '⚡', name: '+2 BLINK charges', price: 40, kind: 'charge', lens: 'blink', amount: 2,
+    desc: 'Blink Compare ammo for foggy scenes.' },
+  { id: 'buy-mag', icon: '🔍', name: '+2 MAGNIFIER charges', price: 35, kind: 'charge', lens: 'magnifier', amount: 2,
+    desc: 'Zoom ammo for lantern-glow scenes.' },
+  { id: 'buy-hint', icon: '◎', name: '+2 HINT charges', price: 45, kind: 'charge', lens: 'hint', amount: 2,
+    desc: 'Hint rings bloom widest at dusk.' },
+  { id: 'buy-freeze', icon: '❄', name: '+2 FREEZE charges', price: 40, kind: 'charge', lens: 'freeze', amount: 2,
+    desc: 'Stop the clock when rain streaks in.' },
+  { id: 'up-hint', icon: '⭕', name: 'WIDE HINT RING', price: 120, kind: 'upgrade', upgrade: 'wideHint',
+    desc: 'Permanent: hint radius +40% / level.' },
+  { id: 'up-time', icon: '⏳', name: 'EXTRA TIME', price: 100, kind: 'upgrade', upgrade: 'extraTime',
+    desc: 'Permanent: +10s scene clock / level.' },
+  { id: 'up-blink', icon: '✨', name: 'LONG BLINK', price: 110, kind: 'upgrade', upgrade: 'longBlink',
+    desc: 'Permanent: blink lasts +2s / level.' },
+];
